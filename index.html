@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>How Ludo dice odds decide who wins</title>
+  <style>
+    body {
+      font-family: "Segoe UI", sans-serif;
+      background: #fdf6e3;
+      color: #333;
+      margin: 0;
+    }
+    .stripe {
+      height: 14px;
+      background: linear-gradient(to right, #e53935 25%, #43a047 25% 50%, #fdd835 50% 75%, #1e88e5 75%);
+    }
+    main {
+      max-width: 700px;
+      margin: 40px auto;
+      padding: 0 20px;
+    }
+    h1 {
+      font-size: 40px;
+      margin-bottom: 10px;
+    }
+    .card {
+      background: white;
+      border-radius: 20px;
+      padding: 30px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
+      text-align: center;
+    }
+    .die {
+      width: 120px;
+      height: 120px;
+      margin: 10px auto 25px;
+      padding: 12px;
+      box-sizing: border-box;
+      background: white;
+      border: 4px solid #333;
+      border-radius: 20px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+    }
+    .dot {
+      width: 22px;
+      height: 22px;
+      margin: auto;
+      border-radius: 50%;
+    }
+    .dot.on {
+      background: #333;
+    }
+    .die.six {
+      border-color: #43a047;
+      box-shadow: 0 0 25px #43a047;
+    }
+    .die.six .dot.on {
+      background: #43a047;
+    }
+    button {
+      font-size: 20px;
+      padding: 12px 36px;
+      border: none;
+      border-radius: 50px;
+      background: #e53935;
+      color: white;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #c62828;
+    }
+    .count {
+      font-size: 18px;
+    }
+    #message {
+      font-size: 22px;
+      font-weight: bold;
+      color: #43a047;
+      min-height: 30px;
+    }
+    /* ----- Section 2 ----- */
+    h2 {
+      margin-top: 50px;
+    }
+    .chart {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      height: 200px;
+      margin-top: 25px;
+      border-bottom: 2px solid #333;
+    }
+    .bar {
+      flex: 1;
+      height: 0;
+      background: #1e88e5;
+      border-radius: 4px 4px 0 0;
+      transition: height 0.5s;
+    }
+    .bar.long {
+      background: #e53935;
+    }
+    .bar.tail {
+      background: #8e0000;
+    }
+    .labels {
+      display: flex;
+      gap: 4px;
+      margin-top: 4px;
+      font-size: 12px;
+    }
+    .labels span {
+      flex: 1;
+    }
+    .axis {
+      color: #777;
+      font-size: 14px;
+    }
+    .stats {
+      display: flex;
+      justify-content: space-around;
+      margin-top: 20px;
+    }
+    .big {
+      font-size: 32px;
+      font-weight: bold;
+      color: #e53935;
+    }
+    /* ----- Section 3 ----- */
+    input[type="range"] {
+      width: 100%;
+      accent-color: #1e88e5;
+    }
+    .meter {
+      position: relative;
+      height: 30px;
+      margin-top: 15px;
+      background: #eee;
+      border-radius: 15px;
+      overflow: hidden;
+    }
+    .meter-fill {
+      width: 0;
+      height: 100%;
+      background: #43a047;
+      transition: width 0.3s;
+    }
+    .meter-goal {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 90%;
+      width: 3px;
+      background: #333;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(20, 1fr);
+      gap: 4px;
+      max-width: 400px;
+      margin: 10px auto;
+    }
+    .cell {
+      aspect-ratio: 1;
+      background: #ddd;
+      border-radius: 3px;
+    }
+    .cell.got {
+      background: #43a047;
+    }
+    .math {
+      color: #777;
+      font-size: 14px;
+    }
+    .verdict {
+      font-size: 20px;
+      font-weight: bold;
+      min-height: 28px;
+    }
+    /* ----- Section 4 ----- */
+    select {
+      font-size: 18px;
+      padding: 4px 8px;
+      border-radius: 8px;
+    }
+    #raceBars {
+      margin-top: 20px;
+    }
+    .race-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 12px 0;
+      text-align: left;
+    }
+    .race-name {
+      width: 160px;
+      font-weight: bold;
+    }
+    .race-track {
+      position: relative;
+      flex: 1;
+      height: 26px;
+      background: #eee;
+      border-radius: 13px;
+      overflow: hidden;
+    }
+    .race-fill {
+      width: 0;
+      height: 100%;
+      transition: width 0.5s;
+    }
+    .race-mark {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: #333;
+      display: none;
+    }
+    .race-pct {
+      width: 60px;
+      text-align: right;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="stripe"></div>
+  <main>
+    <h1>Why does getting a 6 in Ludo take so long?</h1>
+    <p>Anyone who has played Ludo knows how frustrating it can be to keep rolling and still not get a 6. You need one to bring a piece onto the board, but the dice do not know how badly you want it. Try rolling below and see how long it takes.</p>
+    <p>I usually play Ludo with my friends and family. The funniest part is when everyone is waiting for a 6, and someone keeps rolling without getting one. Sometimes it feels like the dice are doing it on purpose!</p>
+
+    <div class="card">
+      <div class="die" id="die"></div>
+      <button id="rollBtn">Roll</button>
+      <p class="count">Rolls so far: <span id="count">0</span></p>
+      <p id="message"></p>
+    </div>
+
+    <h2>What if 1,000 people waited for a 6?</h2>
+    <p>One try doesn't tell you much. Let's have 1,000 people each roll until they get a 6, and count how long each one waited.</p>
+
+    <div class="card">
+      <button id="simBtn">Roll 1,000 times</button>
+      <div class="chart" id="chart"></div>
+      <div class="labels" id="labels"></div>
+      <p class="axis">Number of rolls needed to get a 6</p>
+      <div class="stats">
+        <div><span class="big" id="avg">-</span><br>average rolls</div>
+        <div><span class="big" id="longest">-</span><br>longest wait</div>
+        <div><span class="big" id="over10">-</span><br>waited more than 10 rolls</div>
+      </div>
+      <p>The tallest bar is at 1 because getting a 6 on the very first roll is the most common single outcome. Every extra roll means the player had to miss the 6 on all the rolls before it, so fewer people usually wait that long. But some people get unlucky and need many rolls. Those longer waits pull the average up to about 6, even though the biggest group got a 6 straight away.</p>
+    </div>
+
+    <h2>How many rolls until you're sure?</h2>
+    <p>A die has 6 sides, so lots of people think 6 rolls is enough to get a 6. Is it? Drag the slider to choose how many rolls you get.</p>
+
+    <div class="card">
+      <input type="range" id="rollSlider" min="1" max="30" value="6">
+      <p class="count">With <span class="big" id="nRolls">6</span> <span id="rollWord">rolls</span>, your chance of getting at least one 6 is <span class="big" id="chance">-</span></p>
+      <div class="meter">
+        <div class="meter-fill" id="meterFill"></div>
+        <div class="meter-goal"></div>
+      </div>
+      <p class="axis">The black line marks 90%</p>
+      <p>Out of 100 players, the green ones have their 6 by now:</p>
+      <div class="grid" id="grid"></div>
+      <p class="math" id="math"></p>
+      <p class="verdict" id="verdict3"></p>
+      <p>Even after 30 rolls, there is still a small chance that every roll missed the 6. Each new roll gives you another chance, but it never guarantees what the dice will show. After 30 rolls the chance of getting at least one 6 is about 99.6%, which is very high, but not 100%. There is always a tiny possibility of being unlucky.</p>
+    </div>
+
+    <h2>Does rolling first give you a head start?</h2>
+    <p>Players take turns, one roll each, and everyone needs a 6 to get their first piece out. Does the player who rolls first get out first more often? Make a guess, then race.</p>
+
+    <div class="card">
+      <p class="count">Number of players:
+        <select id="playerCount">
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4" selected>4</option>
+        </select>
+      </p>
+      <button id="raceBtn">Play 1,000 races</button>
+      <div id="raceBars"></div>
+      <p class="math" id="raceMath"></p>
+      <p>Rolling first gives you a small advantage because you get the first chance to roll a 6. If you get it, you can bring your piece out before anyone else. The other players still have the same chance on their turns, but the first player gets to try before everyone else in every round. That is why the first player gets out first more often in the simulation.</p>
+    </div>
+  </main>
+
+  <script>
+    const die = document.getElementById("die");
+    const rollBtn = document.getElementById("rollBtn");
+    const count = document.getElementById("count");
+    const message = document.getElementById("message");
+
+    // Which of the 9 spots (0 to 8) get a dot for each number
+    const patterns = {
+      1: [4],
+      2: [0, 8],
+      3: [0, 4, 8],
+      4: [0, 2, 6, 8],
+      5: [0, 2, 4, 6, 8],
+      6: [0, 2, 3, 5, 6, 8]
+    };
+
+    // Make the 9 spots inside the die
+    for (let i = 0; i < 9; i++) {
+      const dot = document.createElement("div");
+      dot.className = "dot";
+      die.appendChild(dot);
+    }
+    const dots = die.querySelectorAll(".dot");
+
+    // Light up the right spots for a number
+    function showFace(number) {
+      dots.forEach((dot, i) => {
+        dot.classList.toggle("on", patterns[number].includes(i));
+      });
+    }
+
+    showFace(1);
+    let rolls = 0;
+
+    rollBtn.addEventListener("click", () => {
+      const roll = Math.floor(Math.random() * 6) + 1;
+      rolls = rolls + 1;
+      showFace(roll);
+      count.textContent = rolls;
+
+      die.animate(
+        [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
+        { duration: 300 }
+      );
+
+      if (roll === 6) {
+        die.classList.add("six");
+        message.textContent = "A 6! It took you " + rolls + " rolls.";
+        rolls = 0;
+      } else {
+        die.classList.remove("six");
+        message.textContent = "";
+      }
+    });
+
+    // ----- Section 2: 1,000 people -----
+    const simBtn = document.getElementById("simBtn");
+    const chart = document.getElementById("chart");
+    const labels = document.getElementById("labels");
+    const avg = document.getElementById("avg");
+    const longest = document.getElementById("longest");
+    const over10 = document.getElementById("over10");
+
+    const maxBar = 20; // the last bar holds everyone who needed 20 or more
+
+    // Make the 20 bars and their labels
+    const bars = [];
+    for (let n = 1; n <= maxBar; n++) {
+      const bar = document.createElement("div");
+      bar.className = "bar";
+      if (n > 10) bar.classList.add("long");
+      if (n === maxBar) bar.classList.add("tail");
+      chart.appendChild(bar);
+      bars.push(bar);
+
+      const label = document.createElement("span");
+      label.textContent = n === maxBar ? "20+" : n;
+      labels.appendChild(label);
+    }
+
+    // Roll one die until it shows a 6, and return how many rolls it took
+    function rollsUntilSix() {
+      let tries = 0;
+      let roll = 0;
+      while (roll !== 6) {
+        roll = Math.floor(Math.random() * 6) + 1;
+        tries = tries + 1;
+      }
+      return tries;
+    }
+
+    simBtn.addEventListener("click", () => {
+      const people = 1000;
+      const counts = new Array(maxBar + 1).fill(0);
+      let total = 0;
+      let most = 0;
+      let longWaits = 0;
+
+      for (let p = 0; p < people; p++) {
+        const tries = rollsUntilSix();
+        total = total + tries;
+        if (tries > most) most = tries;
+        if (tries > 10) longWaits = longWaits + 1;
+        counts[Math.min(tries, maxBar)] += 1;
+      }
+
+      const tallest = Math.max(...counts);
+      bars.forEach((bar, i) => {
+        const n = i + 1;
+        bar.style.height = (counts[n] / tallest) * 100 + "%";
+        bar.title = counts[n] + " people needed " + (n === maxBar ? "20 or more" : n) + " rolls";
+      });
+
+      avg.textContent = (total / people).toFixed(1);
+      longest.textContent = most;
+      over10.textContent = Math.round((longWaits / people) * 100) + "%";
+    });
+
+    // ----- Section 3: How many rolls until you're sure? -----
+    const rollSlider = document.getElementById("rollSlider");
+    const nRolls = document.getElementById("nRolls");
+    const rollWord = document.getElementById("rollWord");
+    const chance = document.getElementById("chance");
+    const meterFill = document.getElementById("meterFill");
+    const grid = document.getElementById("grid");
+    const mathLine = document.getElementById("math");
+    const verdict3 = document.getElementById("verdict3");
+
+    // Make 100 little squares, one for each player
+    const cells = [];
+    for (let i = 0; i < 100; i++) {
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      grid.appendChild(cell);
+      cells.push(cell);
+    }
+
+    function updateChance() {
+      const n = Number(rollSlider.value);
+      const word = n === 1 ? "roll" : "rolls";
+      const noSix = Math.pow(5 / 6, n); // chance of missing a 6 every single time
+      const percent = (1 - noSix) * 100; // chance of at least one 6
+
+      nRolls.textContent = n;
+      rollWord.textContent = word;
+      chance.textContent = percent.toFixed(1) + "%";
+      meterFill.style.width = percent + "%";
+
+      const green = Math.floor(percent);
+      cells.forEach((cell, i) => {
+        cell.classList.toggle("got", i < green);
+      });
+
+      mathLine.innerHTML = "Chance of no 6 in " + n + " " + word + " = (5/6)<sup>" + n + "</sup> = " + (noSix * 100).toFixed(1) + "%";
+
+      if (percent < 50) {
+        verdict3.textContent = "Less likely than a coin flip!";
+      } else if (percent < 90) {
+        verdict3.textContent = "More likely than not, but far from sure.";
+      } else {
+        verdict3.textContent = "Over 90% sure! But about " + Math.round(noSix * 1000) + " in every 1,000 players are still waiting.";
+      }
+    }
+
+    rollSlider.addEventListener("input", updateChance);
+    updateChance();
+
+    // ----- Section 4: Does rolling first give you a head start? -----
+    const playerCount = document.getElementById("playerCount");
+    const raceBtn = document.getElementById("raceBtn");
+    const raceBars = document.getElementById("raceBars");
+    const raceMath = document.getElementById("raceMath");
+
+    const players = [
+      { name: "Red", colour: "#e53935" },
+      { name: "Green", colour: "#43a047" },
+      { name: "Yellow", colour: "#fdd835" },
+      { name: "Blue", colour: "#1e88e5" }
+    ];
+    const places = ["1st", "2nd", "3rd", "4th"];
+
+    // The exact chance that player i (0 = rolls first) gets the first 6, with k players
+    function exactChance(i, k) {
+      return (1 / 6) * Math.pow(5 / 6, i) / (1 - Math.pow(5 / 6, k));
+    }
+
+    // Players take turns until someone rolls a 6. Returns who it was (0 = first player).
+    function raceToSix(k) {
+      let turn = 0;
+      while (true) {
+        const roll = Math.floor(Math.random() * 6) + 1;
+        if (roll === 6) return turn;
+        turn = (turn + 1) % k; // next player, and back to the first after the last one
+      }
+    }
+
+    let fills = [];
+    let pcts = [];
+    let marks = [];
+
+    // Make one row (name, bar, percent) for each player
+    function buildRows() {
+      const k = Number(playerCount.value);
+      raceBars.innerHTML = "";
+      fills = [];
+      pcts = [];
+      marks = [];
+
+      for (let i = 0; i < k; i++) {
+        const row = document.createElement("div");
+        row.className = "race-row";
+
+        const name = document.createElement("div");
+        name.className = "race-name";
+        name.textContent = players[i].name + " (rolls " + places[i] + ")";
+
+        const track = document.createElement("div");
+        track.className = "race-track";
+
+        const fill = document.createElement("div");
+        fill.className = "race-fill";
+        fill.style.background = players[i].colour;
+
+        const mark = document.createElement("div");
+        mark.className = "race-mark";
+        mark.style.left = exactChance(i, k) * 100 + "%";
+
+        const pct = document.createElement("div");
+        pct.className = "race-pct";
+        pct.textContent = "-";
+
+        track.appendChild(fill);
+        track.appendChild(mark);
+        row.appendChild(name);
+        row.appendChild(track);
+        row.appendChild(pct);
+        raceBars.appendChild(row);
+
+        fills.push(fill);
+        pcts.push(pct);
+        marks.push(mark);
+      }
+
+      raceMath.textContent = "Who do you think will get out first most often?";
+    }
+
+    raceBtn.addEventListener("click", () => {
+      const k = Number(playerCount.value);
+      const races = 1000;
+      const wins = new Array(k).fill(0);
+
+      for (let r = 0; r < races; r++) {
+        wins[raceToSix(k)] += 1;
+      }
+
+      for (let i = 0; i < k; i++) {
+        const percent = (wins[i] / races) * 100;
+        fills[i].style.width = percent + "%";
+        pcts[i].textContent = percent.toFixed(1) + "%";
+        marks[i].style.display = "block";
+      }
+
+      const ratio = Math.pow(6 / 5, k - 1);
+      raceMath.textContent = "The black lines show the exact maths. With " + k + " players, " + players[0].name + " is " + ratio.toFixed(1) + " times as likely as " + players[k - 1].name + " to get out first.";
+    });
+
+    playerCount.addEventListener("change", buildRows);
+    buildRows();
+  </script>
+</body>
+</html>
